@@ -8,3 +8,5 @@ pandas
 Pillow
 reportlab
 mysql-connector-python
+SQLAlchemy
+PyYAML
