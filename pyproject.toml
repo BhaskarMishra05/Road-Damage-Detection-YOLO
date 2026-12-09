@@ -1,3 +1,21 @@
 
+[project]
+name = "road-damage-detection-yolo"
+version = "1.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "Flask",
+    "Werkzeug",
+    "ultralytics",
+    "opencv-python-headless",
+    "numpy",
+    "pandas",
+    "Pillow",
+    "reportlab",
+    "mysql-connector-python",
+    "SQLAlchemy",
+    "PyYAML"
+]
+
 [tool.vercel]
 entrypoint = "application.app:app"
