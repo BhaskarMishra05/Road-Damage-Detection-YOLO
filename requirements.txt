@@ -1,0 +1,10 @@
+
+Flask
+Werkzeug
+ultralytics
+opencv-python-headless
+numpy
+pandas
+Pillow
+reportlab
+mysql-connector-python
