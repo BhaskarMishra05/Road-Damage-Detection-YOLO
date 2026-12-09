@@ -16,8 +16,9 @@ if ROOT_DIR not in sys.path:
 
 # Import updated prediction pipeline and database functions
 from src.pipeline.prediction_pipeline import Prediction, PredictionConfig
+from src.pipeline.media_utils import normalize_video, validate_gps_csv
 from src.database.db import (
-    init_db, create_run, add_detections, update_run_outputs, 
+    init_db, create_run, add_detections, update_run_outputs,
     get_recent_runs, get_severity_score
 )
 
@@ -33,7 +34,7 @@ app = Flask(__name__, template_folder=TEMPLATE_DIR, static_folder=STATIC_DIR)
 # Upload and Output paths inside application/static
 UPLOAD_FOLDER = os.path.join(STATIC_DIR, 'uploads')
 OUTPUT_FOLDER = os.path.join(STATIC_DIR, 'output')
-ALLOWED_MEDIA_EXTENSIONS = {'png', 'jpg', 'jpeg', 'mp4', 'avi', 'mov', 'mkv'}
+ALLOWED_MEDIA_EXTENSIONS = {'png', 'jpg', 'jpeg', 'mp4', 'avi', 'mov', 'mkv', 'webm'}
 ALLOWED_GPS_EXTENSIONS = {'csv'}
 
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
@@ -46,7 +47,7 @@ os.makedirs(OUTPUT_FOLDER, exist_ok=True)
 config = PredictionConfig(output_dir=OUTPUT_FOLDER)
 predictor = Prediction(config=config)
 
-# In-memory background job store for asynchronous video/GPS processing (Review Paper Section XI)
+# In-memory background job store for asynchronous video/GPS processing
 JOBS = {}
 
 
@@ -60,7 +61,7 @@ def allowed_file(filename, allowed_set):
 def run_background_job(job_id, media_type, input_path, gps_path, run_id, base_name, filename):
     try:
         JOBS[job_id] = {"status": "processing", "progress": "Running model pipeline..."}
-        
+
         if media_type == 'video':
             res = predictor.video_classifier(input_path, display_preview=False, generate_pdf=True)
             output_rel_path = f"output/{base_name}_detected.mp4"
@@ -132,7 +133,7 @@ def index():
                     remark=res['remark']
                 )
 
-            # Video Modes offloaded to background job handling per review paper spec
+            # Video modes are offloaded to background jobs
             elif media_type in ['video', 'video_gps']:
                 gps_path = None
                 if media_type == 'video_gps':
@@ -148,7 +149,8 @@ def index():
                 job_id = str(uuid.uuid4())
                 threading.Thread(
                     target=run_background_job,
-                    args=(job_id, media_type, input_path, gps_path, run_id, base_name, filename)
+                    args=(job_id, media_type, input_path, gps_path, run_id, base_name, filename),
+                    daemon=True
                 ).start()
 
                 return render_template('job_status.html', job_id=job_id, media_type=media_type)
@@ -200,14 +202,55 @@ def download_file(filename):
 
 
 # ---------------------------------------------------------
-# REST API Endpoints (As Specified in Review Paper Table XII)
+# Live recording upload (browser camera + GPS -> Video+GPS job)
+# ---------------------------------------------------------
+@app.route('/api/record/upload', methods=['POST'])
+def api_record_upload():
+    """Receives a live-recorded video + GPS CSV and starts the Video+GPS job."""
+    if 'file' not in request.files or 'gps_file' not in request.files:
+        return jsonify({"error": "Both video and GPS CSV are required"}), 400
+
+    file, gps_file = request.files['file'], request.files['gps_file']
+    if not allowed_file(file.filename, ALLOWED_MEDIA_EXTENSIONS) or \
+       not allowed_file(gps_file.filename, ALLOWED_GPS_EXTENSIONS):
+        return jsonify({"error": "Invalid file formats"}), 400
+
+    prefix = uuid.uuid4().hex[:8]
+    filename = f"{prefix}_{secure_filename(file.filename)}"
+    gps_filename = f"{prefix}_{secure_filename(gps_file.filename)}"
+    input_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+    gps_path = os.path.join(app.config['UPLOAD_FOLDER'], gps_filename)
+    file.save(input_path)
+    gps_file.save(gps_path)
+
+    err = validate_gps_csv(gps_path)
+    if err:
+        return jsonify({"error": err}), 400
+
+    input_path = normalize_video(input_path)   # constant fps + H.264 so GPS sync holds
+    filename = os.path.basename(input_path)
+    base_name = os.path.splitext(filename)[0]
+
+    run_id = create_run('video_gps', f"uploads/{filename}")
+    job_id = str(uuid.uuid4())
+    threading.Thread(
+        target=run_background_job,
+        args=(job_id, 'video_gps', input_path, gps_path, run_id, base_name, filename),
+        daemon=True
+    ).start()
+
+    return jsonify({"job_id": job_id, "run_id": run_id, "status": "processing"}), 202
+
+
+# ---------------------------------------------------------
+# REST API Endpoints
 # ---------------------------------------------------------
 @app.route('/api/video/analyze', methods=['POST'])
 def api_video_analyze():
     """API endpoint for video analysis returning a job ID for polling."""
     if 'file' not in request.files:
         return jsonify({"error": "No video file provided"}), 400
-    
+
     file = request.files['file']
     if file.filename == '' or not allowed_file(file.filename, ALLOWED_MEDIA_EXTENSIONS):
         return jsonify({"error": "Invalid or missing video file"}), 400
@@ -222,7 +265,8 @@ def api_video_analyze():
 
     threading.Thread(
         target=run_background_job,
-        args=(job_id, 'video', input_path, None, run_id, base_name, filename)
+        args=(job_id, 'video', input_path, None, run_id, base_name, filename),
+        daemon=True
     ).start()
 
     return jsonify({"job_id": job_id, "run_id": run_id, "status": "processing"}), 202
@@ -255,7 +299,8 @@ def api_video_gps_analyze():
 
     threading.Thread(
         target=run_background_job,
-        args=(job_id, 'video_gps', input_path, gps_path, run_id, base_name, filename)
+        args=(job_id, 'video_gps', input_path, gps_path, run_id, base_name, filename),
+        daemon=True
     ).start()
 
     return jsonify({"job_id": job_id, "run_id": run_id, "status": "processing"}), 202
@@ -267,7 +312,9 @@ def api_job_status(job_id):
     job = JOBS.get(job_id)
     if not job:
         return jsonify({"error": "Job ID not found"}), 404
-    return jsonify(job), 200
+    # Only light fields: the full result can contain numpy types that jsonify can't serialize
+    light = {k: job[k] for k in ("status", "progress", "error", "media_type", "output_path", "report_path") if k in job}
+    return jsonify(light), 200
 
 
 @app.route('/api/runs', methods=['GET'])
@@ -291,4 +338,4 @@ def api_get_run_details(run_id):
 
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=5000, use_reloader=False)

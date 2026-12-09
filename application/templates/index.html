@@ -2,203 +2,311 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Road Defect Detection</title>
+<title>Road Vision | AI-Powered Road Damage Detection</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --concrete:#dedbd3;
-  --concrete-2:#cfccc3;
-  --asphalt:#26292d;
-  --tarmac:#34383d;
-  --tarmac-2:#41464c;
-  --paint:#f4c20d;
-  --chalk:#f3f1ea;
-  --ink:#1b1d20;
-  --muted:#8f949b;
-  --survey:#5fb3c4;
-  --danger:#ff7b66;
+  --bg:#190f4d; --bg2:#20146b; --panel:#251a73; --panel2:#1a1252;
+  --line:#6a3ee0; --line-soft:#3b2a96;
+  --purple:#7c3aed; --purple-l:#a964ff; --purple-d:#6429d6;
+  --amber:#ffb629; --green:#4ade80; --ink:#ffffff; --muted:#c3b9f0;
+  --pixel:'Pixelify Sans','Space Mono',monospace;
+  --mono:'Space Mono',ui-monospace,monospace;
+  --sans:'Inter',system-ui,sans-serif;
+  --nav:84px;
 }
 *{box-sizing:border-box;margin:0}
-html{font-family:'Barlow',system-ui,sans-serif;color:var(--ink)}
-body{
-  min-height:100vh;display:flex;flex-direction:column;
-  background-color:var(--concrete);
-  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .2  0 0 0 0 .2  0 0 0 0 .2  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  -webkit-font-smoothing:antialiased;
-}
-header{display:flex;align-items:center;justify-content:space-between;padding:22px clamp(20px,5vw,64px)}
-.brand{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;letter-spacing:.01em;display:flex;align-items:center;gap:10px}
-.brand i{width:26px;height:26px;border-radius:7px;background:var(--asphalt);position:relative;display:block}
-.brand i::after{content:"";position:absolute;left:50%;top:4px;bottom:4px;width:2px;transform:translateX(-50%);
-  background:repeating-linear-gradient(var(--paint) 0 4px,transparent 4px 8px)}
-#demoToggleBtn{font:500 14px 'Barlow',sans-serif;color:var(--ink);background:transparent;border:1.5px solid var(--ink);
-  padding:8px 16px;border-radius:999px;cursor:pointer;}
-#demoToggleBtn:hover,#demoToggleBtn.on{background:var(--ink);color:var(--chalk)}
-#demoToggleBtn:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
+html{scroll-behavior:smooth}
+body{font-family:var(--mono);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-direction:column}
+button,select,input{font-family:inherit}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.hidden{display:none!important}
 
-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:clamp(32px,6vw,96px);
-  align-items:center;width:100%;max-width:1160px;margin:0 auto;padding:16px clamp(20px,5vw,64px) 48px}
+/* ---------- nav ---------- */
+nav{position:sticky;top:0;z-index:50;height:var(--nav);display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 clamp(20px,4.7vw,80px);background:var(--bg);border-bottom:2px solid var(--line-soft)}
+.logo{display:flex;align-items:center;gap:14px;font-family:var(--pixel);font-weight:700;font-size:clamp(28px,2.9vw,40px);color:var(--ink);text-decoration:none;line-height:1;letter-spacing:.01em}
+.logo b{color:var(--purple-l);font-weight:700}
+.logo svg{width:clamp(36px,3.4vw,50px);height:auto;image-rendering:pixelated}
+.links{display:flex;gap:10px;position:absolute;left:50%;transform:translateX(-50%)}
+.links a{padding:.62em 1.3em;font:600 clamp(15px,1.3vw,19px)/1 var(--sans);color:var(--ink);text-decoration:none;border:2.5px solid transparent;border-radius:14px;transition:border-color .2s,background .2s}
+.links a:hover{border-color:var(--line-soft)}
+.links a.on{color:var(--purple-l);border-color:var(--purple-l);background:rgba(124,58,237,.28)}
+.cta{display:inline-flex;align-items:center;gap:.6em;padding:.8em 1.3em;font:600 clamp(15px,1.3vw,19px)/1 var(--sans);color:#fff;text-decoration:none;background:var(--purple);border:2.5px solid var(--purple-l);border-radius:14px;transition:background .2s,transform .2s}
+.cta:hover{background:var(--purple-d);transform:translateY(-2px)}
+.cta svg,.btn svg{width:1.1em;height:1.1em}
 
-/* ---------- intro ---------- */
-.intro h1{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(46px,7vw,84px);line-height:.95;letter-spacing:-.01em;max-width:11ch}
-.intro p.lead{margin-top:20px;font-size:18px;line-height:1.55;max-width:44ch;color:#44474c}
-.scene{margin-top:36px;max-width:440px;border-radius:14px;overflow:hidden;background:var(--asphalt);aspect-ratio:16/8.5;position:relative}
-.scene svg{display:block;width:100%;height:100%}
-.road-lines{}
-.box{fill:none;stroke:var(--paint);stroke-width:2;}
-.tag{font:600 11px 'Barlow',sans-serif;fill:var(--ink);}
-.tagbg{fill:var(--paint);}
-.defects{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px;max-width:440px}
-.defects span{font-size:14px;font-weight:500;padding:6px 12px;border-radius:999px;background:var(--concrete-2)}
+/* ---------- hero ---------- */
+.hero{position:relative;overflow:hidden;min-height:max(620px,calc(100vh - var(--nav)));display:flex;flex-direction:column;justify-content:space-between;background:var(--bg)}
+.scene{position:absolute;z-index:0;top:0;bottom:0;right:0;left:30%;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 38%);mask-image:linear-gradient(to right,transparent 0,#000 38%)}
+.scene svg{width:100%;height:100%;display:block}
+.hero-in{position:relative;z-index:2;padding:clamp(28px,4vw,56px) clamp(20px,4.7vw,80px) 0}
+.hero h1{font-family:var(--pixel);font-weight:700;font-size:clamp(46px,5.6vw,92px);line-height:1.02;letter-spacing:.005em;text-shadow:4px 4px 0 rgba(10,5,40,.55)}
+.hero h1 span{display:block}
+.hero h1 .p{color:var(--purple-l)}
+.hero h1 .a{color:var(--amber)}
+.hero p{margin-top:clamp(18px,2vw,30px);max-width:min(40vw,520px);font-size:clamp(15px,1.45vw,21px);line-height:1.5;color:#ece8ff}
+.btns{margin-top:clamp(24px,3vw,44px);display:flex;flex-wrap:wrap;gap:20px}
+.btn{display:inline-flex;align-items:center;gap:.7em;padding:.85em 1.4em;font:600 clamp(16px,1.5vw,22px)/1 var(--sans);color:#fff;text-decoration:none;background:var(--purple);border:3px solid var(--purple-l);border-radius:16px;box-shadow:0 0 0 0 rgba(169,100,255,.5);transition:background .2s,transform .2s,box-shadow .2s}
+.btn:hover{background:var(--purple-d);transform:translateY(-3px);box-shadow:0 8px 0 -2px rgba(10,5,40,.5)}
+.btn.rec{background:#c0392b;border-color:#ff7b6b}
+.btn.rec:hover{background:#a52f23}
 
-/* ---------- card ---------- */
-.card{position:relative;background:var(--asphalt);color:var(--chalk);border-radius:20px;overflow:hidden;
-  box-shadow:0 30px 60px -30px rgba(20,22,25,.55)}
-.card::before{content:"";position:absolute;left:22px;top:0;bottom:0;width:3px;
-  background:repeating-linear-gradient(to bottom,var(--paint) 0 16px,transparent 16px 30px);
-  background-size:3px 30px;opacity:.9}
-.inner{padding:34px 34px 30px 52px}
-.card h2{font-family:'Barlow Condensed',sans-serif;font-size:30px;font-weight:600;letter-spacing:.01em}
-.card .sub{margin-top:6px;font-size:15px;line-height:1.5;color:var(--muted)}
-form{margin-top:26px;display:flex;flex-direction:column;gap:22px}
-label.f{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:15px;margin-bottom:8px}
-label.f small{font-weight:400;color:var(--muted);font-size:13px}
+.strip{position:relative;z-index:2;margin:clamp(28px,3vw,44px) clamp(20px,4.7vw,80px) clamp(24px,2.6vw,40px);display:flex;align-items:center;gap:clamp(16px,2vw,30px);padding:clamp(16px,1.8vw,26px) clamp(18px,2.2vw,34px);background:rgba(37,26,115,.94);border:3px solid var(--line);border-radius:26px}
+.strip h2{flex:0 0 auto;padding-right:clamp(16px,2vw,30px);border-right:2px solid var(--line-soft);font-family:var(--pixel);font-weight:700;font-size:clamp(22px,2.1vw,34px);line-height:1.2}
+.strip h2 b{color:var(--purple-l)}
+.types{flex:1;display:grid;grid-template-columns:repeat(6,1fr);gap:clamp(8px,1.2vw,18px)}
+.type{display:flex;flex-direction:column;align-items:center;gap:10px;font:500 clamp(12px,1.2vw,18px)/1.2 var(--sans);text-align:center}
+.tile{width:100%;max-width:150px;aspect-ratio:1.5;display:grid;place-items:center;background:#33238f;border:2.5px solid var(--purple-l);border-radius:16px}
+.tile svg{width:76%;height:76%}
 
+/* ---------- sections ---------- */
+section.pad{padding:clamp(56px,7vw,110px) clamp(20px,4.7vw,80px);scroll-margin-top:var(--nav)}
+.eyebrow{display:inline-block;padding:6px 14px;font:700 14px var(--mono);color:var(--amber);border:2px solid var(--amber);border-radius:10px}
+h2.t{margin-top:16px;font-family:var(--pixel);font-weight:700;font-size:clamp(34px,4.2vw,64px);line-height:1.05;text-shadow:3px 3px 0 rgba(10,5,40,.55)}
+h2.t span{color:var(--purple-l)}
+#about{background:var(--bg2);border-top:2px solid var(--line-soft)}
+#about .lead{margin-top:18px;max-width:54ch;color:var(--muted);font-size:clamp(15px,1.2vw,18px);line-height:1.65}
+.steps{margin-top:clamp(28px,3.4vw,52px);display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.step{padding:28px 26px;border:3px solid var(--line-soft);border-radius:20px;background:var(--panel);transition:transform .2s,border-color .2s}
+.step:hover{transform:translateY(-4px);border-color:var(--purple-l)}
+.step b{display:inline-grid;place-items:center;width:54px;height:54px;font:700 26px var(--pixel);color:var(--amber);background:#33238f;border:2.5px solid var(--purple-l);border-radius:14px}
+.step h3{margin-top:18px;font:700 25px/1.15 var(--pixel)}
+.step p{margin-top:8px;color:var(--muted);line-height:1.6;font-size:15px}
+
+/* ---------- detection ---------- */
+#detection{display:grid;justify-items:center;text-align:center;background:var(--bg)}
+#detection .lead{margin:14px 0 36px;color:var(--muted);font-size:clamp(15px,1.2vw,18px);line-height:1.6;max-width:46ch}
+.card{position:relative;width:min(600px,100%);text-align:left;background:var(--panel);border:3px solid var(--line);border-radius:26px;overflow:hidden;box-shadow:0 10px 0 0 rgba(10,5,40,.55)}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:linear-gradient(var(--purple-l),var(--amber))}
+.inner{padding:36px 34px 32px 44px}
+.card h3{font:700 32px/1.1 var(--pixel)}
+.card .sub{margin-top:8px;font-size:14px;line-height:1.55;color:var(--muted)}
+form{margin-top:24px;display:flex;flex-direction:column;gap:22px}
+label.f{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:15px;margin-bottom:8px}
+label.f small{font-weight:400;color:var(--muted);font-size:12px}
 .select-wrap{position:relative}
-select{width:100%;appearance:none;background:var(--tarmac);color:var(--chalk);border:1.5px solid var(--tarmac-2);
-  border-radius:12px;padding:14px 44px 14px 16px;font:500 15px 'Barlow',sans-serif;cursor:pointer;}
-select:hover{border-color:#5a6068}
-.select-wrap::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;margin-top:-6px;
-  border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
-
-.drop{position:relative;border-radius:14px;background:var(--tarmac);padding:22px 18px;text-align:center;cursor:pointer;
-  background-image:
-    linear-gradient(90deg,var(--paint) 50%,transparent 0),linear-gradient(90deg,var(--paint) 50%,transparent 0),
-    linear-gradient(0deg,var(--paint) 50%,transparent 0),linear-gradient(0deg,var(--paint) 50%,transparent 0);
-  background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;
-  background-size:14px 2px,14px 2px,2px 14px,2px 14px;
-  background-position:0 0,0 100%,0 0,100% 0;
-  opacity:1;}
-.drop.alt{background-image:
-    linear-gradient(90deg,var(--survey) 50%,transparent 0),linear-gradient(90deg,var(--survey) 50%,transparent 0),
-    linear-gradient(0deg,var(--survey) 50%,transparent 0),linear-gradient(0deg,var(--survey) 50%,transparent 0)}
-.drop:hover,.drop.over{background-color:#3b4046;}
+select{width:100%;appearance:none;background:var(--panel2);color:var(--ink);border:2.5px solid var(--line-soft);border-radius:14px;padding:15px 44px 15px 16px;font:700 15px var(--mono);cursor:pointer}
+select:hover{border-color:var(--purple-l)}
+select option{background:var(--panel2);color:#fff}
+.select-wrap::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;margin-top:-6px;border-right:3px solid var(--amber);border-bottom:3px solid var(--amber);transform:rotate(45deg);pointer-events:none}
+.drop{position:relative;border:3px dashed var(--purple-l);border-radius:16px;background:var(--panel2);padding:26px 18px;text-align:center;cursor:pointer;transition:background .15s,transform .15s}
+.drop.alt{border-color:var(--amber)}
+.drop:hover,.drop.over{background:#2b1d85;transform:translateY(-2px)}
 .drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2}
-.drop .t{font-size:15px;font-weight:500}
-.drop .t b{color:var(--paint);font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.drop.alt .t b{color:var(--survey)}
-.drop .h{margin-top:4px;font-size:13px;color:var(--muted)}
+.drop .t{font-size:15px;font-weight:700}
+.drop .t b{color:var(--purple-l);text-decoration:underline;text-underline-offset:3px}
+.drop.alt .t b{color:var(--amber)}
+.drop .h{margin-top:4px;font-size:12px;color:var(--muted)}
 .picked{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}
-.picked.hidden,.hidden{display:none!important}
-.picked p:first-child{font-weight:600;font-size:15px;word-break:break-all}
-.picked p+p{font-size:13px;color:var(--muted);margin-top:2px}
-.picked button{position:relative;z-index:3;background:var(--tarmac-2);border:0;color:var(--chalk);width:30px;height:30px;border-radius:50%;
-  cursor:pointer;font-size:16px;line-height:1;}
-.picked button:hover{background:var(--danger);color:var(--ink)}
-.pop{}
+.picked p:first-child{font-weight:700;font-size:14px;word-break:break-all}
+.picked p+p{font-size:12px;color:var(--muted);margin-top:2px}
+.picked button{position:relative;z-index:3;border:2px solid var(--line-soft);background:var(--panel);color:#fff;width:34px;height:34px;border-radius:10px;cursor:pointer;font-size:18px}
+.picked button:hover{background:var(--purple);border-color:var(--purple-l)}
+.go{width:100%;cursor:pointer;background:var(--purple);color:#fff;border:3px solid var(--purple-l);font:600 20px var(--sans);padding:17px;border-radius:16px;transition:background .15s,transform .15s,box-shadow .15s}
+.go:hover{background:var(--purple-d);transform:translateY(-3px);box-shadow:0 7px 0 -2px rgba(10,5,40,.55)}
+.go:active{transform:translateY(1px);box-shadow:none}
+.alert{padding:14px 16px;border-radius:14px;background:rgba(255,182,41,.12);border:2.5px solid var(--amber);font-size:13px;line-height:1.5;margin-top:20px}
+.alert b{display:block;color:var(--amber);margin-bottom:2px}
 
-#gpsGroup{}
+/* ---------- live recorder ---------- */
+#recPreview{width:100%;background:#000;border:3px solid var(--line);border-radius:16px;aspect-ratio:16/9;object-fit:cover}
+#recHud{margin:12px 0;padding:10px 12px;font:700 13px var(--mono);color:var(--green);background:var(--panel2);border:2.5px solid var(--line-soft);border-radius:12px;word-break:break-word}
+.rec-btns{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.rec-btns .go{flex:1}
+.go.stop{background:#c0392b;border-color:#ff7b6b}
+.dl{flex:1;text-align:center;cursor:pointer;padding:12px;font:600 15px var(--sans);color:#fff;text-decoration:none;border:2.5px solid var(--amber);border-radius:14px}
+.dl:hover{background:rgba(255,182,41,.15)}
+#recDone .go{margin-top:4px}
 
-.go{position:relative;border:0;border-radius:12px;background:var(--paint);color:var(--ink);padding:16px;
-  font:700 19px 'Barlow Condensed',sans-serif;letter-spacing:.03em;cursor:pointer;overflow:hidden;}
-.go:hover{transform:translateY(-1px)}
-.go:active{transform:translateY(1px)}
-.go::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-80px;background:rgba(255,255,255,.45);transform:skewX(-20deg);}
-.go:hover::after{left:110%}
+/* loading */
+#loadingOverlay{position:absolute;inset:0;z-index:20;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px;text-align:center}
+.road{width:120px;height:130px;background:#120a3d;border:3px solid var(--purple-l);border-radius:14px;position:relative;overflow:hidden;margin-bottom:26px}
+.road::before{content:"";position:absolute;left:50%;top:-28px;bottom:0;width:6px;margin-left:-3px;background:repeating-linear-gradient(#f0e9ff 0 14px,transparent 14px 28px);animation:roll .6s linear infinite}
+.road::after{content:"";position:absolute;left:0;right:0;height:4px;background:var(--green);box-shadow:0 0 14px 2px var(--green);animation:scan 1.6s ease-in-out infinite alternate}
+@keyframes roll{to{transform:translateY(28px)}}
+@keyframes scan{from{top:0}to{top:122px}}
+#loadingOverlay h3{font:700 30px var(--pixel)}
+#loadingStage{margin-top:6px;font-size:13px;color:var(--muted)}
+.bar{width:260px;height:12px;border-radius:6px;border:2px solid var(--line-soft);margin-top:22px;overflow:hidden;background:var(--panel2)}
+#progressBar{height:100%;width:25%;background:linear-gradient(90deg,var(--purple-l),var(--amber));transition:width 1s ease}
+.log{margin-top:22px;font-size:13px;line-height:1.9;text-align:left;color:var(--muted)}
+.log .done{color:var(--green);font-weight:700}
 
-.alert{padding:14px 16px;border-radius:12px;background:rgba(255,123,102,.12);border:1px solid rgba(255,123,102,.5);font-size:14px;line-height:1.45;margin-top:20px}
-.alert b{display:block;color:var(--danger);margin-bottom:2px}
-.banner{margin-top:20px;padding:12px 14px;border-radius:12px;background:rgba(95,179,196,.12);border:1px solid rgba(95,179,196,.4);
-  font-size:14px;display:flex;justify-content:space-between;gap:12px;align-items:center}
-.banner button{background:none;border:0;color:var(--survey);text-decoration:underline;cursor:pointer;font:500 14px 'Barlow',sans-serif}
+#detection{order:1}#about{order:2}
+footer{order:3;margin-top:auto;padding:24px;text-align:center;font-size:13px;color:var(--muted);background:var(--bg);border-top:2px solid var(--line-soft)}
 
-/* ---------- loading ---------- */
-#loadingOverlay{position:absolute;inset:0;z-index:20;background:var(--asphalt);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px;text-align:center}
-#loadingOverlay.hidden{display:none}
-.road{width:120px;height:130px;background:var(--tarmac);border-radius:10px;position:relative;overflow:hidden;margin-bottom:26px}
-.road::before{content:"";position:absolute;left:50%;top:-28px;bottom:0;width:4px;margin-left:-2px;
-  background:repeating-linear-gradient(var(--paint) 0 14px,transparent 14px 28px);}
-.road::after{content:"";position:absolute;left:0;right:0;height:2px;background:var(--paint);box-shadow:0 0 14px 2px var(--paint);}
-#loadingOverlay h3{font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:600}
-#loadingStage{margin-top:4px;font-size:14px;color:var(--muted)}
-.bar{width:260px;height:6px;border-radius:3px;background:var(--tarmac);margin-top:22px;overflow:hidden}
-#progressBar{height:100%;width:25%;background:var(--paint);border-radius:3px;}
-.log{margin-top:22px;font-size:14px;line-height:1.8;text-align:left;color:var(--muted)}
-.log .done{color:var(--chalk)}
-
-footer{padding:18px;text-align:center;font-size:13px;color:#5d6065}
-
-/* ---------- entrance: one sequence ---------- */
-.intro h1,.intro .lead,.card{}
-.intro .lead{}
-.card{}
-
-@media (max-width:860px){
-  main{grid-template-columns:1fr}
-  .intro h1{max-width:none}
-  .scene,.defects{max-width:none}
+@media (max-width:1100px){
+  .links{position:static;transform:none}
+  .strip{flex-direction:column;align-items:flex-start}
+  .strip h2{border-right:0;padding-right:0}
+  .types{width:100%}
 }
+@media (max-width:900px){
+  .hero p{max-width:none}
+  .scene{left:0;opacity:.55;-webkit-mask-image:none;mask-image:none}
+  .steps{grid-template-columns:1fr}
+  .types{grid-template-columns:repeat(3,1fr)}
+  .cta{display:none}
+}
+@media (max-width:520px){.links a{padding-inline:.7em}.logo{font-size:24px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 
-<header>
-  <div class="brand"><i></i>Road Defect Detection</div>
-  <button type="button" onclick="toggleDemoMode()" id="demoToggleBtn">Try sample input</button>
+<nav id="top">
+  <a class="logo" href="#top" aria-label="Road Vision home">
+    <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+      <rect x="7" y="1" width="2" height="1" fill="#ff8a1f"/><rect x="6" y="2" width="4" height="2" fill="#ff8a1f"/>
+      <rect x="6" y="4" width="4" height="1" fill="#fff"/><rect x="5" y="5" width="6" height="2" fill="#ff8a1f"/>
+      <rect x="5" y="7" width="6" height="1" fill="#fff"/><rect x="4" y="8" width="8" height="2" fill="#ff8a1f"/>
+      <rect x="2" y="10" width="12" height="2" fill="#ff8a1f"/><rect x="1" y="12" width="14" height="2" fill="#2b1a1a"/>
+    </svg>
+    <span>Road <b>Vision</b></span>
+  </a>
+  <div class="links">
+    <a class="on" href="#top">Home</a>
+    <a href="#detection">Detection</a>
+    <a href="#about">About</a>
+  </div>
+  <a class="cta" href="#detection">Get Started
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg>
+  </a>
+</nav>
+
+<header class="hero">
+  <!-- Pixel-art synthwave road scene -->
+  <div class="scene" aria-hidden="true">
+    <svg viewBox="0 0 960 600" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#190f4d"/><stop offset=".25" stop-color="#2e1a85"/>
+          <stop offset=".42" stop-color="#7a2bb0"/><stop offset=".52" stop-color="#d1429b"/>
+          <stop offset=".58" stop-color="#ff7a5a"/><stop offset=".62" stop-color="#ffa64a"/>
+        </linearGradient>
+        <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd93a"/><stop offset="1" stop-color="#ff8c3d"/></linearGradient>
+        <symbol id="cloud" viewBox="0 0 120 40">
+          <rect x="30" y="0" width="40" height="10"/><rect x="20" y="10" width="70" height="10"/>
+          <rect x="0" y="20" width="120" height="10"/><rect x="10" y="30" width="100" height="10" opacity=".7"/>
+        </symbol>
+      </defs>
+
+      <rect width="960" height="600" fill="url(#sky)"/>
+      <g fill="#fff" opacity=".85">
+        <rect x="120" y="40" width="4" height="4"/><rect x="300" y="90" width="4" height="4"/><rect x="440" y="30" width="4" height="4"/>
+        <rect x="610" y="70" width="4" height="4"/><rect x="760" y="40" width="4" height="4"/><rect x="900" y="120" width="4" height="4"/>
+        <rect x="200" y="150" width="4" height="4"/><rect x="520" y="130" width="4" height="4"/>
+      </g>
+
+      <use href="#cloud" x="150" y="110" width="150" height="50" color="#8c6bff" style="fill:#8c6bff"/>
+      <use href="#cloud" x="420" y="190" width="120" height="40" style="fill:#a77bff"/>
+      <use href="#cloud" x="780" y="70" width="160" height="54" style="fill:#7c5cff"/>
+      <use href="#cloud" x="860" y="100" width="90" height="30" style="fill:#ff8fc0" opacity=".8"/>
+
+      <!-- sun -->
+      <circle cx="630" cy="300" r="95" fill="url(#sun)"/>
+      <rect x="520" y="318" width="220" height="3" fill="#ff7a5a" opacity=".6"/>
+      <rect x="520" y="338" width="220" height="3" fill="#ff7a5a" opacity=".6"/>
+
+      <!-- mountains -->
+      <polygon fill="#5b2fc9" points="0,350 0,300 40,300 40,280 80,280 80,260 120,260 120,280 160,280 160,300 200,300 200,280 240,280 240,260 280,260 280,240 320,240 320,260 360,260 360,280 400,280 400,300 440,300 440,280 480,280 480,300 560,300 560,280 600,280 600,260 640,260 640,240 680,240 680,220 720,220 720,200 760,200 760,180 800,180 800,200 840,200 840,220 880,220 880,240 920,240 920,260 960,260 960,350"/>
+      <polygon fill="#8247e8" opacity=".55" points="760,180 800,180 800,200 780,200 780,220 760,220 760,200"/>
+      <polygon fill="#2d1a82" points="0,350 0,320 60,320 60,300 120,300 120,320 200,320 200,340 280,340 280,320 340,320 340,300 400,300 400,320 480,320 480,335 560,335 560,325 640,325 640,310 700,310 700,290 760,290 760,310 820,310 820,300 880,300 880,320 960,320 960,350"/>
+
+      <!-- ground -->
+      <rect y="335" width="960" height="265" fill="#1c1459"/>
+
+      <!-- trees -->
+      <g fill="#1f7a3a"><rect x="230" y="300" width="30" height="40"/><rect x="262" y="310" width="30" height="30"/><rect x="330" y="312" width="28" height="30"/><rect x="760" y="296" width="34" height="44"/><rect x="800" y="306" width="30" height="34"/><rect x="866" y="290" width="34" height="50"/></g>
+      <g fill="#3fb24f"><rect x="236" y="296" width="18" height="18"/><rect x="270" y="306" width="16" height="14"/><rect x="338" y="308" width="14" height="14"/><rect x="768" y="292" width="18" height="16"/><rect x="808" y="302" width="14" height="14"/><rect x="874" y="286" width="18" height="18"/></g>
+      <g fill="#7be06a"><rect x="240" y="300" width="8" height="6"/><rect x="772" y="296" width="8" height="6"/><rect x="878" y="290" width="8" height="6"/></g>
+      <g fill="#14683a"><rect x="190" y="330" width="40" height="30"/><rect x="900" y="320" width="60" height="40"/><rect x="700" y="330" width="40" height="26"/></g>
+
+      <!-- road -->
+      <polygon fill="#2e2480" points="552,335 590,335 900,600 120,600"/>
+      <polygon fill="#e7dcff" points="552,335 558,335 150,600 118,600"/>
+      <polygon fill="#e7dcff" points="586,335 592,335 940,600 906,600"/>
+      <g fill="#ffe9a8"><rect x="568" y="342" width="5" height="10"/><rect x="567" y="372" width="6" height="16"/><rect x="565" y="410" width="8" height="22"/><rect x="563" y="568" width="14" height="32"/></g>
+
+      <!-- pothole -->
+      <g>
+        <ellipse cx="571" cy="505" rx="62" ry="15" fill="#0d0a2e"/>
+        <ellipse cx="571" cy="502" rx="46" ry="9" fill="#3a2f7a"/>
+        <g fill="#0d0a2e"><rect x="500" y="500" width="10" height="4"/><rect x="630" y="508" width="12" height="4"/><rect x="540" y="520" width="8" height="4"/><rect x="600" y="488" width="10" height="4"/></g>
+      </g>
+
+      <!-- detection box -->
+      <g fill="none" stroke="#4ade80" stroke-width="6" stroke-linecap="square">
+        <path d="M486 468V450H508"/><path d="M656 450H678V468"/>
+        <path d="M486 536V556H508"/><path d="M656 556H678V536"/>
+      </g>
+      <rect x="494" y="408" width="190" height="40" rx="8" fill="#4ade80"/>
+      <text x="589" y="435" text-anchor="middle" font-family="Inter,sans-serif" font-size="22" font-weight="700" fill="#0b2a12">Pothole · 0.97</text>
+    </svg>
+  </div>
+
+  <div class="hero-in">
+    <h1><span>AI-Powered</span><span class="p">Road Damage</span><span class="a">Detection</span></h1>
+    <p>Detect and classify road defects like potholes, cracks, debris, manholes, barricades, and speed breakers from road videos.</p>
+    <div class="btns">
+      <a class="btn" href="#detection" onclick="setMode('video')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+        Upload Video
+      </a>
+      <a class="btn rec" href="#detection" onclick="setMode('live')">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg>
+        Record Live
+      </a>
+    </div>
+  </div>
+
+  <div class="strip">
+    <h2>Detects <br><b>6</b> Road Defect <br>Types</h2>
+    <div class="types">
+      <div class="type"><div class="tile"><svg viewBox="0 0 60 40" shape-rendering="crispEdges" aria-hidden="true"><ellipse cx="30" cy="22" rx="26" ry="11" fill="#12093a"/><ellipse cx="30" cy="20" rx="19" ry="6" fill="#4a3d94"/><g fill="#12093a"><rect x="2" y="18" width="5" height="3"/><rect x="52" y="22" width="5" height="3"/><rect x="24" y="30" width="6" height="3"/></g></svg></div>Pothole</div>
+      <div class="type"><div class="tile"><svg viewBox="0 0 60 40" fill="none" stroke="#e7dcff" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 32L18 18L28 22L38 12L54 6"/><path d="M18 18L12 8M28 22L34 32M38 12L50 22"/></svg></div>Crack</div>
+      <div class="type"><div class="tile"><svg viewBox="0 0 60 40" shape-rendering="crispEdges" aria-hidden="true"><rect x="22" y="6" width="22" height="16" fill="#d9b48f"/><rect x="26" y="2" width="12" height="6" fill="#d9b48f"/><rect x="6" y="22" width="18" height="14" fill="#b9a1b5"/><rect x="40" y="22" width="16" height="14" fill="#b9a1b5"/><rect x="24" y="22" width="18" height="14" fill="#c9a98a"/></svg></div>Debris</div>
+      <div class="type"><div class="tile"><svg viewBox="0 0 60 40" aria-hidden="true"><ellipse cx="30" cy="20" rx="25" ry="15" fill="#8d86b8"/><ellipse cx="30" cy="20" rx="20" ry="11" fill="#524a8f"/><g stroke="#cfc8ee" stroke-width="2"><path d="M30 10V30M14 20H46M18 13L42 27M42 13L18 27"/></g></svg></div>Manhole</div>
+      <div class="type"><div class="tile"><svg viewBox="0 0 60 40" shape-rendering="crispEdges" aria-hidden="true"><rect x="8" y="6" width="44" height="18" fill="#fff"/><g fill="#ff5b2e"><polygon points="8,6 16,6 8,24"/><polygon points="20,6 30,6 18,24 8,24 8,24"/><polygon points="34,6 44,6 32,24 22,24"/><polygon points="48,6 52,6 52,10 38,24 36,24"/></g><rect x="12" y="24" width="4" height="12" fill="#e7dcff"/><rect x="44" y="24" width="4" height="12" fill="#e7dcff"/></svg></div>Barricade</div>
+      <div class="type"><div class="tile"><svg viewBox="0 0 60 40" shape-rendering="crispEdges" aria-hidden="true"><polygon points="4,30 12,16 48,16 56,30" fill="#ffb629"/><g fill="#1a0f3d"><polygon points="14,30 20,16 27,16 21,30"/><polygon points="29,30 35,16 42,16 36,30"/><polygon points="44,30 48,22 52,26 52,30"/></g></svg></div>Speed Breaker</div>
+    </div>
+  </div>
 </header>
 
-<main>
-  <section class="intro">
-    <h1>Find road damage from drive-by footage.</h1>
-    <p class="lead">Upload a video or photo of the pavement. The model marks every defect it finds and gives you a report you can hand to the repair crew.</p>
+<section id="about" class="pad">
+  <div class="eyebrow">About</div>
+  <h2 class="t">How <span>Road Vision</span> works</h2>
+  <p class="lead">Drive-by footage in, a defect report out. The model marks every defect it finds so repair crews know exactly where to go.</p>
+  <div class="steps">
+    <div class="step"><b>1</b><h3>Upload or record</h3><p>Add a video or photo of the pavement, or record live with camera and GPS.</p></div>
+    <div class="step"><b>2</b><h3>AI detection &amp; classification</h3><p>Each frame is scanned and every defect is labelled with a confidence score.</p></div>
+    <div class="step"><b>3</b><h3>View results &amp; insights</h3><p>Get annotated output and a PDF report you can hand to the repair crew.</p></div>
+  </div>
+</section>
 
-    <div class="scene" aria-hidden="true">
-      <svg viewBox="0 0 440 238" preserveAspectRatio="xMidYMid slice">
-        <rect width="440" height="238" fill="#26292d"/>
-        <g class="road-lines">
-          <g fill="#f4c20d">
-            <rect x="217" y="-56" width="6" height="28" rx="1"/><rect x="217" y="0" width="6" height="28" rx="1"/>
-            <rect x="217" y="56" width="6" height="28" rx="1"/><rect x="217" y="112" width="6" height="28" rx="1"/>
-            <rect x="217" y="168" width="6" height="28" rx="1"/><rect x="217" y="224" width="6" height="28" rx="1"/>
-          </g>
-        </g>
-        <rect x="26" y="0" width="3" height="238" fill="#f3f1ea" opacity=".55"/>
-        <rect x="411" y="0" width="3" height="238" fill="#f3f1ea" opacity=".55"/>
-        <ellipse cx="108" cy="150" rx="26" ry="14" fill="#14161a"/>
-        <ellipse cx="108" cy="148" rx="19" ry="9" fill="#0d0e10"/>
-        <path d="M300 78 l16 10 -8 12 14 9 -6 14" stroke="#14161a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-        <g class="boxgrp">
-          <rect class="box" x="72" y="126" width="72" height="46" rx="2"/>
-          <rect class="tagbg" x="72" y="110" width="68" height="16" rx="2"/>
-          <text class="tag" x="78" y="122">pothole 0.91</text>
-        </g>
-      </svg>
-    </div>
-    <div class="defects"><span>Potholes</span><span>Cracks</span><span>Rutting</span><span>Alligator cracking</span></div>
-  </section>
+<section id="detection" class="pad">
+  <div class="eyebrow">Detection</div>
+  <h2 class="t">Start an <span>inspection</span></h2>
+  <p class="lead">Upload a video or photo of the pavement, or record live, and run the analysis.</p>
 
   <div class="card">
     <div class="inner">
-      <h2>New inspection</h2>
-      <p class="sub">Pick what you're uploading, add the files, and run the analysis.</p>
+      <h3>New inspection</h3>
+      <p class="sub">Pick what you&rsquo;re inspecting, add the files or record, and run the analysis.</p>
 
       {% if error %}
       <div class="alert" role="alert">
-        <b>The analysis didn't finish</b>
+        <b>The analysis didn&rsquo;t finish</b>
         <span>{{ error }}</span>
       </div>
       {% endif %}
 
-      <div id="demoBanner" class="banner hidden">
-        <span>Sample video and GPS file loaded.</span>
-        <button type="button" onclick="toggleDemoMode()">Exit sample</button>
-      </div>
-
       <form id="detectionForm" action="/" method="POST" enctype="multipart/form-data">
-
         <div>
           <label class="f" for="media_type"><span>What are you inspecting?</span></label>
           <div class="select-wrap">
@@ -206,11 +314,12 @@ footer{padding:18px;text-align:center;font-size:13px;color:#5d6065}
               <option value="video" selected>Video, with PDF report</option>
               <option value="video_gps">Video and GPS, in 500 m sections</option>
               <option value="image">Single image</option>
+              <option value="live">Record live, camera and GPS</option>
             </select>
           </div>
         </div>
 
-        <div>
+        <div id="primaryGroup">
           <label class="f" id="primaryLabel">Video</label>
           <div class="drop" id="dropzone1">
             <input type="file" name="file" id="file" accept=".mp4,.avi,.mov,.mkv" onchange="handleFileChange(this,'fileInfo1','dropzone1')" required>
@@ -219,10 +328,7 @@ footer{padding:18px;text-align:center;font-size:13px;color:#5d6065}
               <p class="h" id="fileHint">MP4, AVI, MOV or MKV</p>
             </div>
             <div id="fileInfo1" class="picked hidden">
-              <div>
-                <p id="fileInfo1-name">video.mp4</p>
-                <p id="fileInfo1-size"></p>
-              </div>
+              <div><p id="fileInfo1-name">video.mp4</p><p id="fileInfo1-size"></p></div>
               <button type="button" onclick="resetFileInput('file','fileInfo1','dropzone1')" aria-label="Remove file">&times;</button>
             </div>
           </div>
@@ -232,20 +338,33 @@ footer{padding:18px;text-align:center;font-size:13px;color:#5d6065}
           <label class="f"><span>GPS file</span><small>Latitude and longitude, .csv</small></label>
           <div class="drop alt" id="dropzone2">
             <input type="file" name="gps_file" id="gps_file" accept=".csv" onchange="handleFileChange(this,'fileInfo2','dropzone2')">
-            <div id="dropzone2-empty">
-              <p class="t">Drop the CSV here or <b>browse</b></p>
-            </div>
+            <div id="dropzone2-empty"><p class="t">Drop the CSV here or <b>browse</b></p></div>
             <div id="fileInfo2" class="picked hidden">
-              <div>
-                <p id="fileInfo2-name">gps.csv</p>
-                <p id="fileInfo2-size"></p>
-              </div>
+              <div><p id="fileInfo2-name">gps.csv</p><p id="fileInfo2-size"></p></div>
               <button type="button" onclick="resetFileInput('gps_file','fileInfo2','dropzone2')" aria-label="Remove file">&times;</button>
             </div>
           </div>
         </div>
 
-        <button type="submit" class="go">Start analysis</button>
+        <!-- Live recording panel -->
+        <div id="livePanel" class="hidden">
+          <video id="recPreview" autoplay muted playsinline></video>
+          <div id="recHud">Idle. Press Start to open the camera and GPS.</div>
+          <div class="rec-btns">
+            <button type="button" class="go" id="recStart">&#9679; Start recording</button>
+            <button type="button" class="go stop hidden" id="recStop">&#9632; Stop</button>
+          </div>
+          <div id="recDone" class="hidden">
+            <div class="rec-btns">
+              <a id="recDlVideo" class="dl">Download video</a>
+              <a id="recDlCsv" class="dl">Download GPS CSV</a>
+            </div>
+            <button type="button" class="go" id="recAnalyze">Analyze this recording</button>
+          </div>
+          <p id="recMsg" class="sub"></p>
+        </div>
+
+        <button type="submit" class="go" id="submitBtn">Start analysis</button>
       </form>
     </div>
 
@@ -261,11 +380,16 @@ footer{padding:18px;text-align:center;font-size:13px;color:#5d6065}
       </div>
     </div>
   </div>
-</main>
+</section>
 
 <footer>Built with Ultralytics YOLO</footer>
 
 <script>
+function setMode(m) {
+  document.getElementById('media_type').value = m;
+  updateModeUI();
+}
+
 function updateModeUI() {
   const mediaType = document.getElementById('media_type').value;
   const fileInput = document.getElementById('file');
@@ -273,25 +397,26 @@ function updateModeUI() {
   const gpsInput = document.getElementById('gps_file');
   const label = document.getElementById('primaryLabel');
   const hint = document.getElementById('fileHint');
+  const live = mediaType === 'live';
+
+  document.getElementById('primaryGroup').classList.toggle('hidden', live);
+  document.getElementById('livePanel').classList.toggle('hidden', !live);
+  document.getElementById('submitBtn').classList.toggle('hidden', live);
+  fileInput.required = !live;
+  if (!live && window.stopLive) window.stopLive(true);   // release camera when leaving live mode
 
   if (mediaType === 'image') {
     fileInput.accept = ".jpg,.jpeg,.png";
-    label.innerText = "Image";
-    hint.innerText = "JPG or PNG";
-    gpsGroup.classList.add('hidden');
-    gpsInput.required = false;
+    label.innerText = "Image"; hint.innerText = "JPG or PNG";
+    gpsGroup.classList.add('hidden'); gpsInput.required = false;
   } else if (mediaType === 'video_gps') {
     fileInput.accept = ".mp4,.avi,.mov,.mkv";
-    label.innerText = "Video";
-    hint.innerText = "MP4, AVI, MOV or MKV";
-    gpsGroup.classList.remove('hidden');
-    gpsInput.required = true;
+    label.innerText = "Video"; hint.innerText = "MP4, AVI, MOV or MKV";
+    gpsGroup.classList.remove('hidden'); gpsInput.required = true;
   } else {
     fileInput.accept = ".mp4,.avi,.mov,.mkv";
-    label.innerText = "Video";
-    hint.innerText = "MP4, AVI, MOV or MKV";
-    gpsGroup.classList.add('hidden');
-    gpsInput.required = false;
+    label.innerText = "Video"; hint.innerText = "MP4, AVI, MOV or MKV";
+    gpsGroup.classList.add('hidden'); gpsInput.required = false;
   }
 }
 
@@ -304,7 +429,6 @@ function handleFileChange(input, infoId, dropzoneId) {
     document.getElementById(infoId + '-size').innerText = (f.size / (1024 * 1024)).toFixed(2) + " MB";
     if (empty) empty.classList.add('hidden');
     info.classList.remove('hidden');
-    
   }
 }
 
@@ -341,34 +465,151 @@ document.getElementById('detectionForm').addEventListener('submit', function () 
   }, 2500);
 });
 
-let isDemoActive = false;
-function toggleDemoMode() {
-  isDemoActive = !isDemoActive;
-  const banner = document.getElementById('demoBanner');
-  const btn = document.getElementById('demoToggleBtn');
-  const mediaType = document.getElementById('media_type');
+/* ---------- Live recorder: camera + GPS ---------- */
+(function () {
+  const q = id => document.getElementById(id);
+  let stream, recorder, chunks = [], gpsRows = [], watchId = null, t0 = null;
+  let lastFix = null, videoBlob = null, csvBlob = null, wakeLock = null, hudTimer = null, videoExt = 'webm';
 
-  if (isDemoActive) {
-    banner.classList.remove('hidden');
-    btn.classList.add('on');
-    mediaType.value = "video_gps";
-    updateModeUI();
-    [['fileInfo1', 'dropzone1', 'sample_pavement_scan.mp4', '128.4 MB (sample)'],
-     ['fileInfo2', 'dropzone2', 'route_gps_telemetry.csv', '1.2 MB (sample)']].forEach(([i, d, n, s]) => {
-      document.getElementById(i + '-name').innerText = n;
-      document.getElementById(i + '-size').innerText = s;
-      document.getElementById(d + '-empty').classList.add('hidden');
-      document.getElementById(i).classList.remove('hidden');
-    });
-  } else {
-    banner.classList.add('hidden');
-    btn.classList.remove('on');
-    mediaType.value = "video";
-    updateModeUI();
-    resetFileInput('file', 'fileInfo1', 'dropzone1');
-    resetFileInput('gps_file', 'fileInfo2', 'dropzone2');
+  const hud = m => q('recHud').textContent = m;
+
+  function haversine(a, b) {
+    const R = 6371000, r = x => x * Math.PI / 180;
+    const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
   }
-}
+
+  function pickMime() {
+    const t = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    return t.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x)) || '';
+  }
+
+  function firstFix() {
+    return new Promise((res, rej) =>
+      navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }));
+  }
+
+  function onFix(pos) {
+    if (t0 === null) return;
+    const c = pos.coords, cur = { lat: c.latitude, lon: c.longitude, ts: pos.timestamp };
+    let kmh = 0;
+    if (c.speed !== null && !isNaN(c.speed)) kmh = c.speed * 3.6;
+    else if (lastFix) {
+      const dt = (cur.ts - lastFix.ts) / 1000;
+      kmh = dt > 0 ? (haversine(lastFix, cur) / dt) * 3.6 : 0;
+    }
+    lastFix = cur;
+    const t = Math.max(0, (pos.timestamp - t0) / 1000);
+    gpsRows.push([t.toFixed(3), c.latitude.toFixed(7), c.longitude.toFixed(7), kmh.toFixed(2)]);
+  }
+
+  function cleanup() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    clearInterval(hudTimer);
+    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    q('recPreview').srcObject = null;
+    t0 = null;
+  }
+
+  function finalize() {
+    const mime = recorder.mimeType || 'video/webm';
+    videoExt = mime.includes('mp4') ? 'mp4' : 'webm';
+    videoBlob = new Blob(chunks, { type: mime });
+    csvBlob = new Blob(['timestamp_sec,latitude,longitude,speed_kmh\n' + gpsRows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    q('recDlVideo').href = URL.createObjectURL(videoBlob);
+    q('recDlVideo').download = `survey_${stamp}.${videoExt}`;
+    q('recDlCsv').href = URL.createObjectURL(csvBlob);
+    q('recDlCsv').download = `survey_${stamp}.csv`;
+    q('recDone').classList.remove('hidden');
+    hud(`Done. ${gpsRows.length} GPS fixes, video ${(videoBlob.size / 1e6).toFixed(1)} MB`);
+  }
+
+  window.stopLive = function (silent) {
+    if (recorder && recorder.state !== 'inactive') {
+      if (silent) recorder.onstop = null;
+      recorder.stop();
+    }
+    cleanup();
+    q('recStart').classList.remove('hidden');
+    q('recStop').classList.add('hidden');
+  };
+
+  q('recStart').onclick = async () => {
+    try {
+      q('recDone').classList.add('hidden'); q('recMsg').textContent = '';
+      hud('Requesting camera and GPS permission...');
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        audio: false
+      });
+      q('recPreview').srcObject = stream;
+
+      hud('Waiting for first GPS fix...');
+      await firstFix();
+
+      const mime = pickMime();
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : {});
+      chunks = []; gpsRows = []; lastFix = null;
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = finalize;
+      recorder.onstart = () => { t0 = Date.now(); };   // GPS time zero == video time zero
+
+      watchId = navigator.geolocation.watchPosition(onFix, e => hud('GPS error: ' + e.message),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+      recorder.start(1000);
+      if ('wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+
+      q('recStart').classList.add('hidden'); q('recStop').classList.remove('hidden');
+      hudTimer = setInterval(() => {
+        const l = gpsRows[gpsRows.length - 1];
+        hud(`REC ${((Date.now() - t0) / 1000).toFixed(0)}s | fixes: ${gpsRows.length}` +
+            (l ? ` | ${l[1]}, ${l[2]} | ${l[3]} km/h` : ' | waiting for fix'));
+      }, 500);
+    } catch (e) {
+      cleanup();
+      hud('Could not start: ' + e.message + (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' ? ' (camera/GPS need HTTPS)' : ''));
+    }
+  };
+
+  q('recStop').onclick = () => window.stopLive(false);
+
+  q('recAnalyze').onclick = async () => {
+    if (gpsRows.length < 2) { q('recMsg').textContent = 'Need at least 2 GPS fixes. Record a bit longer.'; return; }
+    const fd = new FormData();
+    fd.append('file', videoBlob, `survey.${videoExt}`);
+    fd.append('gps_file', csvBlob, 'survey.csv');
+
+    const overlay = q('loadingOverlay'), stage = q('loadingStage'), bar = q('progressBar');
+    overlay.classList.remove('hidden'); stage.innerText = 'Uploading recording'; bar.style.width = '15%';
+    try {
+      const r = await fetch('/api/record/upload', { method: 'POST', body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Upload failed');
+      stage.innerText = 'Running detection on each frame'; bar.style.width = '50%';
+      const poll = setInterval(async () => {
+        try {
+          const s = await (await fetch('/api/jobs/' + j.job_id)).json();
+          if (s.status === 'completed') { clearInterval(poll); bar.style.width = '100%'; location.href = '/result/' + j.job_id; }
+          else if (s.status === 'failed') { clearInterval(poll); overlay.classList.add('hidden'); q('recMsg').textContent = 'Failed: ' + s.error; }
+        } catch (e) { /* transient network error, keep polling */ }
+      }, 3000);
+    } catch (e) {
+      overlay.classList.add('hidden'); q('recMsg').textContent = e.message;
+    }
+  };
+})();
+
+// Highlight the nav link for the section in view
+const navLinks = document.querySelectorAll('.links a');
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  const i = e.target.id === 'detection' ? 1 : e.target.id === 'about' ? 2 : 0;
+  navLinks.forEach((a, k) => a.classList.toggle('on', k === i));
+}), {rootMargin: '-45% 0px -50% 0px'});
+[document.querySelector('.hero'), document.getElementById('detection'), document.getElementById('about')].forEach(el => io.observe(el));
 </script>
 </body>
 </html>

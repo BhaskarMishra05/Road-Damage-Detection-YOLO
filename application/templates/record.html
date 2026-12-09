@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record Road Survey</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:720px;margin:20px auto;padding:0 12px}
+  video{width:100%;background:#000;border-radius:8px}
+  button{padding:10px 16px;margin:6px 6px 6px 0;font-size:15px}
+  #hud{font-family:monospace;background:#111;color:#0f0;padding:8px;border-radius:6px;margin:8px 0}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<h2>Record Road Survey (Video + GPS)</h2>
+<video id="preview" autoplay muted playsinline></video>
+<div id="hud">Idle</div>
+
+<button id="btnStart">● Start Recording</button>
+<button id="btnStop" disabled>■ Stop</button>
+
+<div id="done" class="hidden">
+  <a id="dlVideo" download><button>Download Video</button></a>
+  <a id="dlCsv" download="gps_track.csv"><button>Download GPS CSV</button></a>
+  <button id="btnAnalyze">Analyze Now</button>
+  <div id="analyzeStatus"></div>
+</div>
+
+<script>
+let stream, recorder, chunks = [], gpsRows = [], watchId, t0 = null;
+let lastFix = null, videoBlob = null, csvBlob = null, wakeLock = null, hudTimer = null;
+
+const $ = id => document.getElementById(id);
+const hud = msg => $('hud').textContent = msg;
+
+function haversine(a, b) {
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function pickMime() {
+  const types = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+}
+
+function waitForFirstFix() {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject,
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+
+function onFix(pos) {
+  if (t0 === null) return;                       // not recording yet
+  const c = pos.coords;
+  const cur = { lat: c.latitude, lon: c.longitude, ts: pos.timestamp };
+  let speedKmh;
+  if (c.speed !== null && !isNaN(c.speed)) {
+    speedKmh = c.speed * 3.6;                    // m/s -> km/h
+  } else if (lastFix) {                          // fallback: derive from distance
+    const dt = (cur.ts - lastFix.ts) / 1000;
+    speedKmh = dt > 0 ? (haversine(lastFix, cur) / dt) * 3.6 : 0;
+  } else speedKmh = 0;
+  lastFix = cur;
+
+  const tSec = Math.max(0, (pos.timestamp - t0) / 1000);
+  gpsRows.push([tSec.toFixed(3), c.latitude.toFixed(7), c.longitude.toFixed(7), speedKmh.toFixed(2)]);
+}
+
+$('btnStart').onclick = async () => {
+  try {
+    hud('Requesting camera + GPS permission...');
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      audio: false
+    });
+    $('preview').srcObject = stream;
+
+    hud('Waiting for first GPS fix...');
+    await waitForFirstFix();                     // start only once GPS is live
+
+    const mime = pickMime();
+    recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4_000_000 } : {});
+    chunks = []; gpsRows = []; lastFix = null;
+
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = finalize;
+    recorder.onstart = () => { t0 = Date.now(); };   // GPS time zero == video time zero
+
+    watchId = navigator.geolocation.watchPosition(onFix, err => hud('GPS error: ' + err.message),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+
+    recorder.start(1000);
+    if ('wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch(e){} }
+
+    $('btnStart').disabled = true; $('btnStop').disabled = false; $('done').classList.add('hidden');
+    hudTimer = setInterval(() => {
+      const last = gpsRows[gpsRows.length - 1];
+      hud(`REC ${((Date.now()-t0)/1000).toFixed(0)}s | fixes: ${gpsRows.length}` +
+          (last ? ` | ${last[1]}, ${last[2]} | ${last[3]} km/h` : ' | waiting for fix'));
+    }, 500);
+  } catch (e) {
+    hud('Could not start: ' + e.message);
+  }
+};
+
+$('btnStop').onclick = () => {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  navigator.geolocation.clearWatch(watchId);
+  clearInterval(hudTimer);
+  if (wakeLock) wakeLock.release();
+  stream.getTracks().forEach(t => t.stop());
+  t0 = null;
+  $('btnStop').disabled = true; $('btnStart').disabled = false;
+};
+
+function finalize() {
+  const mime = recorder.mimeType || 'video/webm';
+  const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+  videoBlob = new Blob(chunks, { type: mime });
+  const csv = 'timestamp_sec,latitude,longitude,speed_kmh\n' + gpsRows.map(r => r.join(',')).join('\n');
+  csvBlob = new Blob([csv], { type: 'text/csv' });
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  $('dlVideo').href = URL.createObjectURL(videoBlob);
+  $('dlVideo').download = `survey_${stamp}.${ext}`;
+  $('dlCsv').href = URL.createObjectURL(csvBlob);
+  $('dlCsv').download = `survey_${stamp}.csv`;
+  $('done').classList.remove('hidden');
+  hud(`Done. ${gpsRows.length} GPS fixes, video ${(videoBlob.size/1e6).toFixed(1)} MB`);
+}
+
+$('btnAnalyze').onclick = async () => {
+  if (gpsRows.length < 2) { $('analyzeStatus').textContent = 'Need at least 2 GPS fixes.'; return; }
+  const ext = $('dlVideo').download.split('.').pop();
+  const fd = new FormData();
+  fd.append('file', videoBlob, `survey.${ext}`);
+  fd.append('gps_file', csvBlob, 'survey.csv');
+  $('analyzeStatus').textContent = 'Uploading...';
+  const r = await fetch('/api/record/upload', { method: 'POST', body: fd });
+  const j = await r.json();
+  if (!r.ok) { $('analyzeStatus').textContent = j.error; return; }
+
+  $('analyzeStatus').textContent = 'Processing...';
+  const poll = setInterval(async () => {
+    const s = await (await fetch('/api/jobs/' + j.job_id)).json();
+    if (s.status === 'completed') { clearInterval(poll); location.href = '/result/' + j.job_id; }
+    else if (s.status === 'failed') { clearInterval(poll); $('analyzeStatus').textContent = 'Failed: ' + s.error; }
+  }, 3000);
+};
+</script>
+</body>
+</html>
